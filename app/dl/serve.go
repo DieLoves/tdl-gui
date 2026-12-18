@@ -21,6 +21,7 @@ import (
 	"github.com/gotd/contrib/http_io"
 	"github.com/gotd/contrib/partio"
 	"github.com/gotd/contrib/tg_io"
+	"github.com/gotd/td/constant"
 	"github.com/gotd/td/tg"
 	"github.com/spf13/viper"
 	"go.uber.org/zap"
@@ -44,7 +45,9 @@ type serveItem struct {
 	msg  int
 }
 
-// serveList holds the only messages the server may expose, keyed by "peerID/messageID".
+// serveList holds the only messages the server may expose, keyed by
+// "peerID/messageID" with TDLib-style peer IDs, so users, chats and channels
+// with the same raw ID do not collide.
 type serveList struct {
 	keys  []string
 	items map[string]serveItem
@@ -55,7 +58,7 @@ func newServeList(dialogs [][]*tmessage.Dialog) serveList {
 	for _, dialog := range dialogs {
 		for _, d := range dialog {
 			for _, m := range d.Messages {
-				key := fmt.Sprintf("%d/%d", tutil.GetInputPeerID(d.Peer), m)
+				key := fmt.Sprintf("%d/%d", servePeerID(d.Peer), m)
 				if _, ok := list.items[key]; ok {
 					continue
 				}
@@ -65,6 +68,21 @@ func newServeList(dialogs [][]*tmessage.Dialog) serveList {
 		}
 	}
 	return list
+}
+
+func servePeerID(peer tg.InputPeerClass) int64 {
+	var id constant.TDLibPeerID
+	switch p := peer.(type) {
+	case *tg.InputPeerUser:
+		id.User(p.UserID)
+	case *tg.InputPeerChat:
+		id.Chat(p.ChatID)
+	case *tg.InputPeerChannel:
+		id.Channel(p.ChannelID)
+	default:
+		return tutil.GetInputPeerID(peer)
+	}
+	return int64(id)
 }
 
 type (
@@ -90,7 +108,7 @@ func newServeHandler(token string, list serveList, fetch serveFetch, stream serv
 		_ = serveIndex.Execute(w, list.keys)
 	})
 
-	router.HandleFunc("/{token}/{peer:[0-9]+}/{message:[0-9]+}", func(w http.ResponseWriter, r *http.Request) {
+	router.HandleFunc("/{token}/{peer:-?[0-9]+}/{message:[0-9]+}", func(w http.ResponseWriter, r *http.Request) {
 		vars := mux.Vars(r)
 		key := vars["peer"] + "/" + vars["message"]
 		item, ok := list.items[key]

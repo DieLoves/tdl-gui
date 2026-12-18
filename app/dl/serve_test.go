@@ -51,7 +51,7 @@ func TestServeStreamsListedMessage(t *testing.T) {
 	h := newTestServeHandler(f)
 
 	for range 2 {
-		rec := serveGet(h, "/"+testServeToken+"/1/2")
+		rec := serveGet(h, "/"+testServeToken+"/-1000000000001/2")
 		require.Equal(t, http.StatusOK, rec.Code)
 		require.Equal(t, "a.mp4", rec.Body.String())
 	}
@@ -66,8 +66,9 @@ func TestServeRejectsMessageOutsideList(t *testing.T) {
 	h := newTestServeHandler(f)
 
 	for _, path := range []string{
-		"/" + testServeToken + "/1/4",
+		"/" + testServeToken + "/-1000000000001/4",
 		"/" + testServeToken + "/777/2",
+		"/" + testServeToken + "/1/2", // raw channel ID without the TDLib prefix
 		"/" + testServeToken + "/username/2",
 	} {
 		require.Equal(t, http.StatusNotFound, serveGet(h, path).Code, path)
@@ -79,7 +80,7 @@ func TestServeRequiresToken(t *testing.T) {
 	f := &serveFetcher{}
 	h := newTestServeHandler(f)
 
-	for _, path := range []string{"/", "/1/2", "/wrong-token/1/2", "/wrong-token/"} {
+	for _, path := range []string{"/", "/-1000000000001/2", "/wrong-token/1/2", "/wrong-token/"} {
 		require.Equal(t, http.StatusNotFound, serveGet(h, path).Code, path)
 	}
 	require.Empty(t, f.calls)
@@ -90,14 +91,14 @@ func TestServeIndexListsOnlyListedMessages(t *testing.T) {
 
 	rec := serveGet(h, "/"+testServeToken+"/")
 	require.Equal(t, http.StatusOK, rec.Code)
-	require.Contains(t, rec.Body.String(), `href="1/2"`)
-	require.Contains(t, rec.Body.String(), `href="1/3"`)
+	require.Contains(t, rec.Body.String(), `href="-1000000000001/2"`)
+	require.Contains(t, rec.Body.String(), `href="-1000000000001/3"`)
 }
 
 func TestServeHidesInternalErrors(t *testing.T) {
 	h := newTestServeHandler(&serveFetcher{err: errors.New("CHANNEL_PRIVATE internal detail")})
 
-	rec := serveGet(h, "/"+testServeToken+"/1/2")
+	rec := serveGet(h, "/"+testServeToken+"/-1000000000001/2")
 	require.Equal(t, http.StatusBadGateway, rec.Code)
 	require.NotContains(t, rec.Body.String(), "internal detail")
 }
@@ -126,4 +127,17 @@ func TestNewServeTokenIsRandom(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, a, 32)
 	require.NotEqual(t, a, b)
+}
+
+func TestServeKeepsPeersWithSameRawID(t *testing.T) {
+	user := &tg.InputPeerUser{UserID: 1}
+	channel := &tg.InputPeerChannel{ChannelID: 1}
+	list := newServeList([][]*tmessage.Dialog{{
+		{Peer: user, Messages: []int{2}},
+		{Peer: channel, Messages: []int{2}},
+	}})
+
+	require.Len(t, list.keys, 2)
+	require.Equal(t, user, list.items["1/2"].peer)
+	require.Equal(t, channel, list.items["-1000000000001/2"].peer)
 }
