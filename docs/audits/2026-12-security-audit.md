@@ -1,4 +1,4 @@
-# Аудит безопасности tdl (форк DieLoves/tdl-rust)
+# Аудит безопасности tdl (форк DieLoves/tdl-gui, бывший tdl-rust)
 
 Дата: 2026-12-18. Состояние кода: ветка `master`, HEAD `1ed97ab`. Этап 1 плана
 `docs/plans/2026-12-18-tdl-work-plan.md`.
