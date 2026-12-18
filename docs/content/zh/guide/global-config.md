@@ -36,6 +36,15 @@ tdl --proxy http://localhost:8080
 tdl --proxy https://localhost:8081
 {{< /command >}}
 
+`https` 代理的证书会使用系统根证书进行校验。若代理使用自签名证书，请添加 `?insecure=true`。
+这会跳过校验，你与代理之间的任何人都可能获取代理的账号密码：
+
+{{< command >}}
+tdl --proxy "https://localhost:8081?insecure=true"
+{{< /command >}}
+
+无效的 `--proxy` 值会直接报错，tdl 不会回退为直连。
+
 ## `--storage`
 
 设置存储。默认值：`type=bolt,path=~/.tdl/data`

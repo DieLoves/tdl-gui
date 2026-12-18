@@ -99,16 +99,11 @@ func New() *cobra.Command {
 
 			cmd.SetContext(kv.With(cmd.Context(), stg))
 
-			// extension manager client proxy
-			var dialer proxy.ContextDialer = proxy.Direct
-			if p := viper.GetString(consts.FlagProxy); p != "" {
-				if t, err := netutil.NewProxy(p); err == nil {
-					dialer = t
-				}
+			client, err := newExtensionClient(viper.GetString(consts.FlagProxy))
+			if err != nil {
+				return err
 			}
-			em.SetClient(&http.Client{Transport: &http.Transport{
-				DialContext: dialer.DialContext,
-			}})
+			em.SetClient(client)
 
 			return nil
 		},
@@ -265,4 +260,19 @@ func migrateLegacyToBolt() (rerr error) {
 	}
 
 	return bolt.MigrateFrom(meta)
+}
+
+// newExtensionClient returns the HTTP client the extension manager uses for GitHub.
+func newExtensionClient(proxyURL string) (*http.Client, error) {
+	var dialer proxy.ContextDialer = proxy.Direct
+	if proxyURL != "" {
+		t, err := netutil.NewProxy(proxyURL)
+		if err != nil {
+			return nil, errors.Wrap(err, "proxy")
+		}
+		dialer = t
+	}
+	return &http.Client{Transport: &http.Transport{
+		DialContext: dialer.DialContext,
+	}}, nil
 }

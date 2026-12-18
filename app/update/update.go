@@ -59,9 +59,11 @@ func Run(ctx context.Context, opts Options) (rerr error) {
 		return nil
 	}
 
-	dialer, err := netutil.NewProxy(viper.GetString(consts.FlagProxy))
-	if err != nil {
-		dialer = proxy.Direct
+	var dialer proxy.ContextDialer = proxy.Direct
+	if p := viper.GetString(consts.FlagProxy); p != "" {
+		if dialer, err = netutil.NewProxy(p); err != nil {
+			return errors.Wrap(err, "proxy")
+		}
 	}
 
 	release, err := fetchRelease(ctx, opts.Target, dialer)
