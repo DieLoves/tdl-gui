@@ -14,8 +14,9 @@
 
 ## B. Сборка под другие ОС (на VPS, по одной, `-p 1`)
 
-- [ ] `GOOS=windows GOARCH=amd64 go build` — код с правами файлов и путями компилируется под Windows.
-- [ ] `GOOS=darwin GOARCH=arm64 go build`.
+- [x] `GOOS=windows GOARCH=amd64 go build` — PASSED (2026-12-18, `GOGC=50`, ~5 мин, пик ~3.3 ГБ; первая попытка
+      без `GOGC` остановлена системой из-за нехватки памяти).
+- [x] `GOOS=darwin GOARCH=arm64 go build` — PASSED.
 
 ## C. Живая проверка с аккаунтом Telegram
 
