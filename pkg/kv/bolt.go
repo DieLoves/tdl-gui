@@ -3,6 +3,7 @@ package kv
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/go-faster/errors"
@@ -79,6 +80,13 @@ func (b *bolt) MigrateTo() (Meta, error) {
 }
 
 func (b *bolt) MigrateFrom(meta Meta) error {
+	// validate everything first, so a bad backup changes nothing
+	for ns := range meta {
+		if err := validNamespace(ns); err != nil {
+			return err
+		}
+	}
+
 	for ns, pairs := range meta {
 		db, err := b.open(ns)
 		if err != nil {
@@ -133,9 +141,21 @@ func (b *bolt) Open(ns string) (storage.Storage, error) {
 	return b.open(ns)
 }
 
-func (b *bolt) open(ns string) (*legacyKV, error) {
+// validNamespace accepts only a plain file name: the bolt driver stores each
+// namespace in a file named after it, and namespaces may come from a backup.
+func validNamespace(ns string) error {
 	if ns == "" {
-		return nil, errors.New("namespace is required")
+		return errors.New("namespace is required")
+	}
+	if ns == "." || ns == ".." || strings.ContainsAny(ns, `/\`) || !filepath.IsLocal(ns) {
+		return errors.Errorf("invalid namespace %q", ns)
+	}
+	return nil
+}
+
+func (b *bolt) open(ns string) (*legacyKV, error) {
+	if err := validNamespace(ns); err != nil {
+		return nil, err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()

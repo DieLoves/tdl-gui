@@ -154,3 +154,26 @@ func TestStorage_MigrateFrom(t *testing.T) {
 		}
 	})
 }
+
+func TestBoltRejectsUnsafeNamespace(t *testing.T) {
+	for _, ns := range []string{"../escape", "a/b", `a\b`, "..", "."} {
+		t.Run(ns, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "data")
+			e, err := New(DriverBolt, map[string]any{"path": dir})
+			require.NoError(t, err)
+			t.Cleanup(func() { assert.NoError(t, e.Close()) })
+
+			_, err = e.Open(ns)
+			require.Error(t, err)
+
+			err = e.MigrateFrom(Meta{"good": {"k": []byte("v")}, ns: {"k": []byte("v")}})
+			require.Error(t, err)
+
+			require.NoFileExists(t, filepath.Join(root, "escape"))
+			namespaces, err := e.Namespaces()
+			require.NoError(t, err)
+			require.Empty(t, namespaces, "nothing may be written when the backup has an unsafe namespace")
+		})
+	}
+}
