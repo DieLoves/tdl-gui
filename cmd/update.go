@@ -1,10 +1,16 @@
 package cmd
 
 import (
+	"github.com/go-faster/errors"
 	"github.com/spf13/cobra"
 
 	"github.com/iyear/tdl/app/update"
 )
+
+// errUpdateDisabled: app/update installs upstream iyear/tdl releases, which
+// would silently replace this fork and drop its fixes. Re-enable once the fork
+// publishes its own releases.
+var errUpdateDisabled = errors.New("self-update is disabled in this fork: it would install upstream iyear/tdl over this build; rebuild from source instead")
 
 func NewUpdate() *cobra.Command {
 	var opts update.Options
@@ -12,18 +18,12 @@ func NewUpdate() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "update",
 		Aliases: []string{"upgrade"},
-		Short:   "Update tdl to the latest version",
+		Short:   "Update tdl to the latest version (disabled in this fork)",
 		GroupID: groupTools.ID,
-		Long: `Update tdl in place by downloading a release from GitHub,
-verifying its checksum and replacing the current binary.
-
-Examples:
-  tdl update                     # install latest verified release
-  tdl update --dry-run           # report availability only
-  tdl update --version v0.20.4   # install an exact release
-  tdl update --force             # reinstall / allow downgrade`,
+		Long: `Self-update is disabled in this fork: it would download upstream
+iyear/tdl releases and replace this build. Rebuild from source instead.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return update.Run(cmd.Context(), opts)
+			return errUpdateDisabled
 		},
 	}
 

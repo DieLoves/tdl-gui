@@ -62,6 +62,11 @@ curl -sSL https://docs.iyear.me/tdl/install.sh | sudo bash -s -- --version VERSI
 
 ### Update
 
+{{< hint warning >}}
+In this fork `tdl update` is disabled: it would install upstream iyear/tdl releases over this build.
+Rebuild from source to update.
+{{< /hint >}}
+
 `tdl` can update itself to the latest release with admin/root permission:
 
 {{< command >}}
