@@ -43,6 +43,8 @@ tdl --proxy https://localhost:8081
 tdl --proxy "https://localhost:8081?insecure=true"
 {{< /command >}}
 
+无效的 `--proxy` 值会直接报错，tdl 不会回退为直连。
+
 ## `--storage`
 
 设置存储。默认值：`type=bolt,path=~/.tdl/data`

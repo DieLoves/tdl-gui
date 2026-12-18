@@ -44,6 +44,8 @@ credentials to anyone between you and the proxy:
 tdl --proxy "https://localhost:8081?insecure=true"
 {{< /command >}}
 
+An invalid `--proxy` value is an error: tdl does not fall back to a direct connection.
+
 ## `--storage`
 
 Set the storage. Default: `type=bolt,path=~/.tdl/data`
