@@ -23,7 +23,7 @@ tdl backup -d /path/to/custom.tdl
 
 ## 恢复
 
-从备份文件中恢复您的数据。
+从备份文件中恢复您的数据。现有的命名空间数据会被覆盖：tdl 会列出备份中的命名空间，标出将被覆盖的部分并请求确认。备份文件可以完全访问其中的账户，请只恢复您自己的备份。
 
 {{< command >}}
 tdl recover -f /path/to/custom.backup.tdl
