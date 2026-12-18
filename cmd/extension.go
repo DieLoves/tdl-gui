@@ -117,7 +117,7 @@ func NewExtensionCmd(em *extensions.Manager, ext extensions.Extension, stdin io.
 			}
 
 			dataDir := filepath.Join(consts.ExtensionsDataPath, ext.Name())
-			if err = os.MkdirAll(dataDir, 0o755); err != nil {
+			if err = os.MkdirAll(dataDir, 0o700); err != nil {
 				return errors.Wrap(err, "create extension data dir")
 			}
 

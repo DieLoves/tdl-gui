@@ -9,7 +9,8 @@ Backup or recover your data
 
 ## Backup
 
-Backup all namespace data to a file. Default: `<date>.backup.tdl`.
+Backup all namespace data to a file. Default: `<date>.backup.tdl`. The file contains your sessions, so it is
+readable only by you, and tdl refuses to overwrite an existing file.
 
 {{< command >}}
 tdl backup

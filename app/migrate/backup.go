@@ -19,7 +19,8 @@ func Backup(ctx context.Context, dst string) (rerr error) {
 		return errors.Wrap(err, "read metadata")
 	}
 
-	f, err := os.Create(dst)
+	// the backup holds sessions: private, and never written over an existing file
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return errors.Wrap(err, "create file")
 	}

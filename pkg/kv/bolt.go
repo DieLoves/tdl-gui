@@ -39,7 +39,7 @@ func newBolt(opts map[string]any) (*bolt, error) {
 		return nil, errors.Wrap(err, "validate options")
 	}
 
-	if err := os.MkdirAll(o.Path, 0o755); err != nil {
+	if err := os.MkdirAll(o.Path, 0o700); err != nil {
 		return nil, errors.Wrap(err, "create dir")
 	}
 
@@ -164,10 +164,12 @@ func (b *bolt) open(ns string) (*legacyKV, error) {
 		return &legacyKV{db: db, ns: []byte(ns)}, nil
 	}
 
-	db, err := bbolt.Open(filepath.Join(b.path, ns), os.ModePerm, boltOptions)
+	path := filepath.Join(b.path, ns)
+	db, err := bbolt.Open(path, privateFileMode, boltOptions)
 	if err != nil {
 		return nil, errors.Wrap(err, "open db")
 	}
+	_ = os.Chmod(path, privateFileMode) // also tighten files created by older versions
 	if err = db.Update(func(tx *bbolt.Tx) error {
 		_, err := tx.CreateBucketIfNotExists([]byte(ns))
 		return err

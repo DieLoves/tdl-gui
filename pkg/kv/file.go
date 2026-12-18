@@ -39,6 +39,7 @@ func newFile(opts map[string]any) (Storage, error) {
 
 	_, err := os.Stat(o.Path)
 	if err == nil {
+		_ = os.Chmod(o.Path, privateFileMode) // also tighten files created by older versions
 		return &file{path: o.Path}, nil
 	}
 
@@ -46,10 +47,10 @@ func newFile(opts map[string]any) (Storage, error) {
 		return nil, errors.Wrap(err, "stat file")
 	}
 
-	if err = os.MkdirAll(filepath.Dir(o.Path), 0o755); err != nil {
+	if err = os.MkdirAll(filepath.Dir(o.Path), 0o700); err != nil {
 		return nil, errors.Wrap(err, "create file directory")
 	}
-	if err = os.WriteFile(o.Path, []byte("{}"), 0o644); err != nil {
+	if err = os.WriteFile(o.Path, []byte("{}"), privateFileMode); err != nil {
 		return nil, errors.Wrap(err, "create file")
 	}
 
@@ -136,7 +137,7 @@ func (f *file) write(m map[string]map[string][]byte) error {
 		return err
 	}
 
-	return os.WriteFile(f.path, bytes, 0o644)
+	return os.WriteFile(f.path, bytes, privateFileMode)
 }
 
 type fileKV struct {

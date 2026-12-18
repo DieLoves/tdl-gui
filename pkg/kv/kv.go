@@ -19,6 +19,9 @@ const DriverTypeKey = "type"
 
 type Meta map[string]map[string][]byte // namespace, key, value
 
+// privateFileMode: storage files hold the Telegram session (auth key).
+const privateFileMode = 0o600
+
 type Storage interface {
 	Name() string
 	MigrateTo() (Meta, error)

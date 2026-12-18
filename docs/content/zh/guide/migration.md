@@ -9,7 +9,7 @@ weight: 50
 
 ## 备份
 
-将您的数据备份到文件中。默认值：`<date>.backup.tdl`。
+将您的数据备份到文件中。默认值：`<date>.backup.tdl`。该文件包含您的会话，因此只有您可以读取，并且 tdl 不会覆盖已存在的文件。
 
 {{< command >}}
 tdl backup
