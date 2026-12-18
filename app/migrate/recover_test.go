@@ -87,3 +87,18 @@ func TestReadBackupRejectsOversizedData(t *testing.T) {
 	_, err = readBackup(f, 1024)
 	require.ErrorContains(t, err, "too large")
 }
+
+func TestReadBackupLimitsTotalSizeAcrossFrames(t *testing.T) {
+	// Each frame is small enough for the decoder limit; only the total is too large.
+	var buf bytes.Buffer
+	for range 2 {
+		enc, err := zstd.NewWriter(&buf)
+		require.NoError(t, err)
+		_, err = enc.Write([]byte(strings.Repeat("a", 800)))
+		require.NoError(t, err)
+		require.NoError(t, enc.Close())
+	}
+
+	_, err := readBackup(&buf, 1024)
+	require.ErrorContains(t, err, "too large")
+}

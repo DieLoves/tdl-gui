@@ -18,7 +18,8 @@ import (
 
 // maxBackupSize bounds the decompressed backup: real backups hold sessions and
 // peer caches, far below this, so a larger stream is a decompression bomb.
-const maxBackupSize = 64 << 20
+// Backup refuses to write more, so every backup can be recovered.
+var maxBackupSize int64 = 64 << 20
 
 // RecoverConfirm is asked before the backup is written; overwrite lists the
 // namespaces that already exist in the current storage.
@@ -85,6 +86,10 @@ func Recover(ctx context.Context, file string, confirm RecoverConfirm) (rerr err
 	return nil
 }
 
+func errBackupTooLarge(maxSize int64) error {
+	return errors.Errorf("backup is too large (over %d bytes when decompressed)", maxSize)
+}
+
 func readBackup(r io.Reader, maxSize int64) (kv.Meta, error) {
 	dec, err := zstd.NewReader(r, zstd.WithDecoderMaxMemory(uint64(maxSize)))
 	if err != nil {
@@ -92,7 +97,7 @@ func readBackup(r io.Reader, maxSize int64) (kv.Meta, error) {
 	}
 	defer dec.Close()
 
-	tooLarge := errors.Errorf("backup is too large (over %d bytes when decompressed)", maxSize)
+	tooLarge := errBackupTooLarge(maxSize)
 
 	data, err := io.ReadAll(io.LimitReader(dec, maxSize+1))
 	if errors.Is(err, zstd.ErrDecoderSizeExceeded) {

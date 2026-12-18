@@ -29,3 +29,15 @@ func TestBackupIsPrivateAndNew(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "keep", string(data))
 }
+
+func TestBackupRefusesDataRecoverWouldReject(t *testing.T) {
+	previous := maxBackupSize
+	maxBackupSize = 16
+	t.Cleanup(func() { maxBackupSize = previous })
+
+	ctx, _ := storageWith(t, kv.Meta{"default": {"session": []byte("a long enough session")}})
+	dst := filepath.Join(t.TempDir(), "x.backup.tdl")
+
+	require.ErrorContains(t, Backup(ctx, dst), "too large")
+	require.NoFileExists(t, dst)
+}
