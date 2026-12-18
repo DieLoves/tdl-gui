@@ -16,17 +16,25 @@ import (
 // proxyRootCAs overrides the system roots for HTTPS proxies; nil means system roots.
 var proxyRootCAs *x509.CertPool
 
+// errInvalidURL does not wrap the parse error: its text can quote parts of
+// the URL, such as a password taken for a port in "socks5://user:password".
+var errInvalidURL = errors.New("invalid proxy URL, expected protocol://username:password@host:port")
+
+// NewDialer returns proxy.Direct for an empty proxyURL, otherwise NewProxy(proxyURL).
+func NewDialer(proxyURL string) (proxy.ContextDialer, error) {
+	if proxyURL == "" {
+		return proxy.Direct, nil
+	}
+	return NewProxy(proxyURL)
+}
+
 // NewProxy returns a dialer for proxyUrl. HTTPS proxies are verified against
 // the system roots; add the query "insecure=true" to skip verification.
-// Errors never contain the URL, which may carry credentials.
+// Errors do not include the URL or any part of it.
 func NewProxy(proxyUrl string) (proxy.ContextDialer, error) {
 	u, err := url.Parse(proxyUrl)
 	if err != nil {
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return nil, errors.Wrap(err, "parse proxy url")
+		return nil, errInvalidURL
 	}
 
 	insecure := false
@@ -41,6 +49,7 @@ func NewProxy(proxyUrl string) (proxy.ContextDialer, error) {
 	}
 
 	switch u.Scheme {
+	case "socks5", "socks5h":
 	case "http":
 		return connectproxy.NewWithConfig(u, proxy.Direct, &connectproxy.Config{})
 	case "https":
@@ -54,6 +63,9 @@ func NewProxy(proxyUrl string) (proxy.ContextDialer, error) {
 		plain := *u
 		plain.Scheme = "http"
 		return connectproxy.NewWithConfig(&plain, forward, &connectproxy.Config{})
+	default:
+		// the "scheme" may be a username when the protocol is missing
+		return nil, errors.New("unsupported proxy protocol, use http, https, socks5 or socks5h")
 	}
 
 	dialer, err := proxy.FromURL(u, proxy.Direct)
@@ -86,7 +98,22 @@ func (d *tlsDialer) DialContext(ctx context.Context, network, addr string) (net.
 	tc := tls.Client(conn, d.config)
 	if err := tc.HandshakeContext(ctx); err != nil {
 		_ = conn.Close()
+		if IsCertificateError(err) {
+			return nil, errors.Wrap(err, "proxy certificate is not trusted (add ?insecure=true to the https proxy URL to skip verification, unsafe)")
+		}
 		return nil, errors.Wrap(err, "tls handshake with proxy")
 	}
 	return tc, nil
+}
+
+// IsCertificateError reports whether err is a failed TLS certificate verification.
+func IsCertificateError(err error) bool {
+	var (
+		verr     *tls.CertificateVerificationError
+		unknown  x509.UnknownAuthorityError
+		hostname x509.HostnameError
+		invalid  x509.CertificateInvalidError
+	)
+	return errors.As(err, &verr) || errors.As(err, &unknown) ||
+		errors.As(err, &hostname) || errors.As(err, &invalid)
 }

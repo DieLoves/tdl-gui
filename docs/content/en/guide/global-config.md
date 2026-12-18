@@ -44,6 +44,9 @@ credentials to anyone between you and the proxy:
 tdl --proxy "https://localhost:8081?insecure=true"
 {{< /command >}}
 
+If the proxy certificate is signed by your own CA, prefer trusting that CA over `insecure=true`: add it
+to the system trust store, or on Linux point `SSL_CERT_FILE` to it.
+
 An invalid `--proxy` value is an error: tdl does not fall back to a direct connection.
 
 ## `--storage`
