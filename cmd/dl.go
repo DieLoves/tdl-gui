@@ -69,6 +69,7 @@ func NewDownload() *cobra.Command {
 
 	// serve flags
 	cmd.Flags().BoolVar(&opts.Serve, "serve", false, "serve the media files as a http server instead of downloading them with built-in downloader")
+	cmd.Flags().StringVar(&opts.Host, "host", "127.0.0.1", "http server listen address; use 0.0.0.0 to allow access from other devices")
 	cmd.Flags().IntVar(&opts.Port, "port", 8080, "http server port")
 
 	_ = viper.BindPFlag(consts.FlagDlTemplate, cmd.Flags().Lookup(consts.FlagDlTemplate))

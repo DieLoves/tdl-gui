@@ -45,6 +45,7 @@ type Options struct {
 
 	// serve
 	Serve bool
+	Host  string
 	Port  int
 }
 
@@ -72,7 +73,7 @@ func Run(ctx context.Context, c *telegram.Client, kvd storage.Storage, opts Opti
 
 	selector := newMediaSelector(ctx, c.API(), opts.VideoQuality)
 	if opts.Serve {
-		return serve(ctx, kvd, pool, dialogs, opts.Port, opts.Takeout, selector)
+		return serve(ctx, pool, dialogs, opts.Host, opts.Port, opts.Takeout, selector)
 	}
 
 	manager := peers.Options{Storage: storage.NewPeers(kvd)}.Build(pool.Default(ctx))

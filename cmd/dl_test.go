@@ -45,3 +45,12 @@ func TestDownloadQualityHelp(t *testing.T) {
 	require.NoError(t, root.Execute())
 	require.NotContains(t, output.String(), "--video-quality")
 }
+
+func TestDownloadServeListensOnLoopbackByDefault(t *testing.T) {
+	dl, _, err := New().Find([]string{"dl"})
+	require.NoError(t, err)
+
+	host := dl.Flags().Lookup("host")
+	require.NotNil(t, host)
+	require.Equal(t, "127.0.0.1", host.DefValue)
+}

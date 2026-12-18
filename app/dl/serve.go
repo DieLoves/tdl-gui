@@ -1,14 +1,19 @@
 package dl
 
 import (
-	"bytes"
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
 	_ "embed"
+	"encoding/hex"
 	"fmt"
 	"html/template"
+	"mime"
+	"net"
 	"net/http"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/fatih/color"
 	"github.com/go-faster/errors"
@@ -16,12 +21,12 @@ import (
 	"github.com/gotd/contrib/http_io"
 	"github.com/gotd/contrib/partio"
 	"github.com/gotd/contrib/tg_io"
-	"github.com/gotd/td/telegram/peers"
+	"github.com/gotd/td/tg"
 	"github.com/spf13/viper"
+	"go.uber.org/zap"
 
 	"github.com/iyear/tdl/core/dcpool"
 	"github.com/iyear/tdl/core/logctx"
-	"github.com/iyear/tdl/core/storage"
 	"github.com/iyear/tdl/core/tmedia"
 	"github.com/iyear/tdl/core/util/tutil"
 	"github.com/iyear/tdl/pkg/consts"
@@ -31,93 +36,164 @@ import (
 //go:embed serve.go.tmpl
 var tmpl string
 
+var serveIndex = template.Must(template.New("serve.go.tmpl").Parse(tmpl))
+
+// serveItem is a message the user asked to serve.
+type serveItem struct {
+	peer tg.InputPeerClass
+	msg  int
+}
+
+// serveList holds the only messages the server may expose, keyed by "peerID/messageID".
+type serveList struct {
+	keys  []string
+	items map[string]serveItem
+}
+
+func newServeList(dialogs [][]*tmessage.Dialog) serveList {
+	list := serveList{items: make(map[string]serveItem)}
+	for _, dialog := range dialogs {
+		for _, d := range dialog {
+			for _, m := range d.Messages {
+				key := fmt.Sprintf("%d/%d", tutil.GetInputPeerID(d.Peer), m)
+				if _, ok := list.items[key]; ok {
+					continue
+				}
+				list.keys = append(list.keys, key)
+				list.items[key] = serveItem{peer: d.Peer, msg: m}
+			}
+		}
+	}
+	return list
+}
+
+type (
+	serveFetch  func(ctx context.Context, item serveItem) (*media, error)
+	serveStream func(w http.ResponseWriter, r *http.Request, m *media)
+)
+
+// newServeHandler exposes only the listed messages, under a secret path prefix.
+func newServeHandler(token string, list serveList, fetch serveFetch, stream serveStream) http.Handler {
+	validToken := func(r *http.Request) bool {
+		return subtle.ConstantTimeCompare([]byte(mux.Vars(r)["token"]), []byte(token)) == 1
+	}
+
+	router := mux.NewRouter()
+	cache := &sync.Map{} // map[string]*media
+
+	router.HandleFunc("/{token}/", func(w http.ResponseWriter, r *http.Request) {
+		if !validToken(r) {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = serveIndex.Execute(w, list.keys)
+	})
+
+	router.HandleFunc("/{token}/{peer:[0-9]+}/{message:[0-9]+}", func(w http.ResponseWriter, r *http.Request) {
+		vars := mux.Vars(r)
+		key := vars["peer"] + "/" + vars["message"]
+		item, ok := list.items[key]
+		if !validToken(r) || !ok {
+			http.NotFound(w, r)
+			return
+		}
+
+		var m *media
+		if cached, ok := cache.Load(key); ok {
+			m = cached.(*media)
+		} else {
+			fetched, err := fetch(r.Context(), item)
+			if err != nil {
+				http.Error(w, http.StatusText(http.StatusBadGateway), http.StatusBadGateway)
+				return
+			}
+			m = fetched
+			cache.Store(key, m)
+		}
+
+		stream(w, r, m)
+	})
+
+	return router
+}
+
+func setDownloadHeaders(w http.ResponseWriter, m *media) {
+	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": m.Name})
+	if disposition == "" {
+		disposition = "attachment"
+	}
+	w.Header().Set("Content-Disposition", disposition)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+}
+
+func serveAddr(host string, port int) string {
+	return net.JoinHostPort(host, strconv.Itoa(port))
+}
+
+func newServeToken() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", errors.Wrap(err, "generate token")
+	}
+	return hex.EncodeToString(b), nil
+}
+
 func serve(ctx context.Context,
-	kvd storage.Storage,
 	pool dcpool.Pool,
 	dialogs [][]*tmessage.Dialog,
+	host string,
 	port int,
 	takeout bool,
 	selector mediaSelector,
 ) error {
-	manager := peers.Options{Storage: storage.NewPeers(kvd)}.Build(pool.Default(ctx))
+	log := logctx.From(ctx).Named("serve")
 
-	router := mux.NewRouter()
+	token, err := newServeToken()
+	if err != nil {
+		return err
+	}
 
-	cache := &sync.Map{} // map[string]*media
-	router.Handle("/{peer}/{message:[0-9]+}", handler(func(w http.ResponseWriter, r *http.Request) error {
-		vars := mux.Vars(r)
-		peer := vars["peer"]
-		messageStr := vars["message"]
-
-		var item *media
-		if t, ok := cache.Load(r.URL.Path); ok {
-			item = t.(*media)
-		} else {
-			message, err := strconv.Atoi(messageStr)
-			if err != nil {
-				return errors.Wrap(err, "invalid message id")
-			}
-
-			p, err := tutil.GetInputPeer(ctx, manager, peer)
-			if err != nil {
-				return errors.Wrap(err, "resolve peer")
-			}
-
-			msg, err := tutil.GetSingleMessage(ctx, pool.Default(ctx), p.InputPeer(), message)
-			if err != nil {
-				return errors.Wrap(err, "resolve message")
-			}
-
-			primary, ok := tmedia.GetMedia(msg)
-			if !ok {
-				return errors.New("message has no downloadable media")
-			}
-
-			item = selector.selectMedia(msg.Media, primary)
-			cache.Store(r.URL.Path, item)
+	fetch := func(ctx context.Context, item serveItem) (*media, error) {
+		msg, err := tutil.GetSingleMessage(ctx, pool.Default(ctx), item.peer, item.msg)
+		if err != nil {
+			log.Error("Resolve message", zap.Int("message", item.msg), zap.Error(err))
+			return nil, errors.Wrap(err, "resolve message")
 		}
 
-		api := pool.Client(ctx, item.DC)
+		primary, ok := tmedia.GetMedia(msg)
+		if !ok {
+			log.Error("Message has no downloadable media", zap.Int("message", item.msg))
+			return nil, errors.New("message has no downloadable media")
+		}
+
+		return selector.selectMedia(msg.Media, primary), nil
+	}
+
+	stream := func(w http.ResponseWriter, r *http.Request, m *media) {
+		api := pool.Client(ctx, m.DC)
 		if takeout {
-			api = pool.Takeout(ctx, item.DC)
+			api = pool.Takeout(ctx, m.DC)
 		}
 
 		u := partio.NewStreamer(
-			tg_io.NewDownloader(api).ChunkSource(item.Size, item.InputFileLoc),
+			tg_io.NewDownloader(api).ChunkSource(m.Size, m.InputFileLoc),
 			int64(viper.GetInt(consts.FlagPartSize)))
 
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, item.Name))
+		setDownloadHeaders(w, m)
 
-		http_io.NewHandler(u, item.Size).
-			WithContentType(item.mime).
-			WithLog(logctx.From(ctx).Named("serve")).
+		http_io.NewHandler(u, m.Size).
+			WithContentType(m.mime).
+			WithLog(log).
 			ServeHTTP(w, r)
-		return nil
-	}))
-
-	items := make([]string, 0)
-	for _, dialog := range dialogs {
-		for _, d := range dialog {
-			for _, m := range d.Messages {
-				items = append(items, fmt.Sprintf("%d/%d", tutil.GetInputPeerID(d.Peer), m))
-			}
-		}
 	}
 
-	list := bytes.NewBuffer(nil)
-	err := template.Must(template.New("serve.go.tmpl").Parse(tmpl)).Execute(list, items)
-	if err != nil {
-		return errors.Wrap(err, "execute template")
-	}
-
-	router.Handle("/", handler(func(w http.ResponseWriter, r *http.Request) error {
-		_, err := fmt.Fprint(w, list.String())
-		return err
-	}))
-
-	s := http.Server{
-		Addr:    fmt.Sprintf(":%d", port),
-		Handler: router,
+	addr := serveAddr(host, port)
+	s := &http.Server{
+		Addr:              addr,
+		Handler:           newServeHandler(token, newServeList(dialogs), fetch, stream),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
 	}
 
 	go func() {
@@ -125,15 +201,13 @@ func serve(ctx context.Context,
 		_ = s.Shutdown(ctx)
 	}()
 
-	color.Green("(Beta) Serving on http://localhost:%d", port)
+	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		color.Yellow("Listening on %s: anyone who can reach this address and knows the link below can download the files.", addr)
+	}
+	color.Green("(Beta) Serving on http://%s/%s/", addr, token)
 
-	return s.ListenAndServe()
-}
-
-func handler(h func(w http.ResponseWriter, r *http.Request) error) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := h(w, r); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-		}
-	})
+	if err = s.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }
