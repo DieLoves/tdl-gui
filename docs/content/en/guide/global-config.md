@@ -36,6 +36,14 @@ tdl --proxy http://localhost:8080
 tdl --proxy https://localhost:8081
 {{< /command >}}
 
+The certificate of an `https` proxy is verified against the system roots. To connect to a proxy
+with a self-signed certificate, add `?insecure=true`. This skips the check and exposes the proxy
+credentials to anyone between you and the proxy:
+
+{{< command >}}
+tdl --proxy "https://localhost:8081?insecure=true"
+{{< /command >}}
+
 ## `--storage`
 
 Set the storage. Default: `type=bolt,path=~/.tdl/data`
