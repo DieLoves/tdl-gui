@@ -42,6 +42,7 @@ func newBolt(opts map[string]any) (*bolt, error) {
 	if err := os.MkdirAll(o.Path, 0o700); err != nil {
 		return nil, errors.Wrap(err, "create dir")
 	}
+	tightenFiles(o.Path)
 
 	return &bolt{
 		path: o.Path,
@@ -141,13 +142,27 @@ func (b *bolt) Open(ns string) (storage.Storage, error) {
 	return b.open(ns)
 }
 
+// tightenFiles makes the namespace files in dir private: older versions
+// created them readable by other users. Best effort, errors are ignored.
+func tightenFiles(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			_ = os.Chmod(filepath.Join(dir, e.Name()), privateFileMode)
+		}
+	}
+}
+
 // validNamespace accepts only a plain file name: the bolt driver stores each
 // namespace in a file named after it, and namespaces may come from a backup.
 func validNamespace(ns string) error {
 	if ns == "" {
 		return errors.New("namespace is required")
 	}
-	if ns == "." || ns == ".." || strings.ContainsAny(ns, `/\`) || !filepath.IsLocal(ns) {
+	if ns == "." || ns == ".." || strings.ContainsAny(ns, "/\\\x00") || !filepath.IsLocal(ns) {
 		return errors.Errorf("invalid namespace %q", ns)
 	}
 	return nil
@@ -169,7 +184,6 @@ func (b *bolt) open(ns string) (*legacyKV, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "open db")
 	}
-	_ = os.Chmod(path, privateFileMode) // also tighten files created by older versions
 	if err = db.Update(func(tx *bbolt.Tx) error {
 		_, err := tx.CreateBucketIfNotExists([]byte(ns))
 		return err

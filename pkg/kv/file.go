@@ -69,8 +69,24 @@ func (f *file) MigrateTo() (Meta, error) {
 	return meta, nil
 }
 
+// MigrateFrom merges meta into the stored data, like the bolt drivers do:
+// namespaces and keys missing from meta are kept.
 func (f *file) MigrateFrom(meta Meta) error {
-	return f.write(meta)
+	data, err := f.read()
+	if err != nil {
+		return errors.Wrap(err, "read")
+	}
+
+	for ns, pairs := range meta {
+		if data[ns] == nil {
+			data[ns] = make(map[string][]byte, len(pairs))
+		}
+		for key, value := range pairs {
+			data[ns][key] = value
+		}
+	}
+
+	return f.write(data)
 }
 
 func (f *file) Namespaces() ([]string, error) {

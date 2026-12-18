@@ -158,7 +158,7 @@ func TestStorage_MigrateFrom(t *testing.T) {
 }
 
 func TestBoltRejectsUnsafeNamespace(t *testing.T) {
-	for _, ns := range []string{"../escape", "a/b", `a\b`, "..", "."} {
+	for _, ns := range []string{"../escape", "a/b", `a\b`, "..", ".", "a\x00b"} {
 		t.Run(ns, func(t *testing.T) {
 			root := t.TempDir()
 			dir := filepath.Join(root, "data")
@@ -226,6 +226,25 @@ func TestStorageFilesArePrivate(t *testing.T) {
 		requirePrivate(t, filepath.Join(dir, "default"))
 	})
 
+	t.Run("bolt other namespaces", func(t *testing.T) {
+		dir := t.TempDir()
+		e, err := New(DriverBolt, map[string]any{"path": dir})
+		require.NoError(t, err)
+		for _, ns := range []string{"default", "other"} {
+			_, err = e.Open(ns)
+			require.NoError(t, err)
+			require.NoError(t, os.Chmod(filepath.Join(dir, ns), 0o644))
+		}
+		require.NoError(t, e.Close())
+
+		e, err = New(DriverBolt, map[string]any{"path": dir})
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, e.Close()) })
+		_, err = e.Open("default")
+		require.NoError(t, err)
+		requirePrivate(t, filepath.Join(dir, "other"))
+	})
+
 	t.Run("legacy", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "data.kv")
 		require.NoError(t, os.WriteFile(path, nil, 0o644))
@@ -248,5 +267,22 @@ func TestStorageFilesArePrivate(t *testing.T) {
 		require.NoError(t, err)
 		t.Cleanup(func() { assert.NoError(t, e2.Close()) })
 		requirePrivate(t, path)
+	})
+}
+
+func TestStorage_MigrateFromKeepsOtherNamespaces(t *testing.T) {
+	forEachStorage(t, func(e Storage, t *testing.T) {
+		work, err := e.Open("work")
+		require.NoError(t, err)
+		require.NoError(t, work.Set(context.TODO(), "session", []byte("work")))
+
+		require.NoError(t, e.MigrateFrom(Meta{"personal": {"session": []byte("personal")}}))
+
+		got, err := e.MigrateTo()
+		require.NoError(t, err)
+		require.Equal(t, Meta{
+			"work":     {"session": []byte("work")},
+			"personal": {"session": []byte("personal")},
+		}, got)
 	})
 }
