@@ -156,7 +156,7 @@ tdl dl -u https://t.me/tdl/1 -e mp4,flv
 
 {{< command >}}
 tdl dl -u https://t.me/tdl/1 \
---template "{{ .DialogID }}_{{ .MessageID }}_{{ .DownloadDate }}_{{ .FileName }}"
+--template "{{ .DialogID }}_{{ .MessageID }}_{{ .DownloadDate }}_{{ filenamify .FileName }}"
 {{< /command >}}
 
 ## 恢复/重新开始下载

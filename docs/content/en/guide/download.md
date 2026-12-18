@@ -161,7 +161,7 @@ Please refer to [Template Guide](/guide/template) for more details.
 
 {{< command >}}
 tdl dl -u https://t.me/tdl/1 \
---template "{{ .DialogID }}_{{ .MessageID }}_{{ .DownloadDate }}_{{ .FileName }}"
+--template "{{ .DialogID }}_{{ .MessageID }}_{{ .DownloadDate }}_{{ filenamify .FileName }}"
 {{< /command >}}
 
 ## Resume/Restart

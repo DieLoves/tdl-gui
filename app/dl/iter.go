@@ -268,6 +268,17 @@ func (i *iter) processSingle(ctx context.Context, message *tg.Message, from peer
 		return false, false
 	}
 
+	// File names and captions come from the sender, so the template result must
+	// stay inside the download directory (nested dirs are fine).
+	if !filepath.IsLocal(toName.String()) {
+		logctx.From(ctx).Warn("Skip file: its name leaves the download directory",
+			zap.Int64("dialog_id", from.ID()),
+			zap.Int("message_id", message.ID),
+			zap.String("name", toName.String()),
+		)
+		return false, true
+	}
+
 	if i.opts.SkipSame {
 		if stat, err := os.Stat(filepath.Join(i.opts.Dir, toName.String())); err == nil {
 			if fsutil.GetNameWithoutExt(toName.String()) == fsutil.GetNameWithoutExt(stat.Name()) &&
