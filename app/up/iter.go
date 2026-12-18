@@ -191,7 +191,6 @@ func (i *iter) next(ctx context.Context, cur *File) (_ *iterElem, rerr error) {
 
 		asPhoto: i.photo,
 		remove:  i.remove,
-		grouped: i.group,
 	}, nil
 }
 
