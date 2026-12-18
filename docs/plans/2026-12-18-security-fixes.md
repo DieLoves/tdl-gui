@@ -82,4 +82,5 @@ R10 — закрытые ACL на Windows для `~/.tdl` и бэкапов.
   `d9d705c` (R1 NUL в namespace, R2 file-драйвер сливает при MigrateFrom, R6 права всех файлов bolt),
   `43b7984` (R7 лимит в backup, R8 тест), `a49eb6e` (R4 ключи serve с TDLib ID). Отклонено с причиной: R3, R5;
   в P3: R9 (симлинки в `--dir`), R10 (ACL на Windows). Тесты, vet, staticcheck, build — PASSED.
-- Следующее: push ветки (с разрешения пользователя), затем P2.
+- 2026-12-18: ветка `security-fixes` запушена в `origin` (DieLoves/tdl-gui) с разрешения пользователя.
+- Следующее: P2.
