@@ -42,14 +42,16 @@ bookToC: false
 
 ### 示例：
 
+`.FileName` 和 `.FileCaption` 由发送者决定。请用 `filenamify` 处理（或用 `replace` 替换路径分隔符）：生成的文件名如果会跑出下载目录，该文件将被跳过。
+
 ```gotemplate
 {{ .DialogID }}_{{ .MessageID }}_{{ replace .FileCaption `/` `_` `\` `_` `:` `_` }}
 
-{{ .FileName }}_{{ formatDate .DownloadDate }}_{{ .FileSize }}
+{{ filenamify .FileName }}_{{ formatDate .DownloadDate }}_{{ .FileSize }}
 
-{{ .FileName }}_{{ formatDate .DownloadDate "2006-01-02-15-04-05"}}_{{ .FileSize }}
+{{ filenamify .FileName }}_{{ formatDate .DownloadDate "2006-01-02-15-04-05"}}_{{ .FileSize }}
 
-{{ lower (replace .FileName ` ` `_`) }}
+{{ lower (replace (filenamify .FileName) ` ` `_`) }}
 
 {{ formatDate (now) }}
 ```

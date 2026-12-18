@@ -9,7 +9,7 @@ weight: 50
 
 ## 备份
 
-将您的数据备份到文件中。默认值：`<date>.backup.tdl`。
+将您的数据备份到文件中。默认值：`<date>.backup.tdl`。该文件包含您的会话，因此只有您可以读取，并且 tdl 不会覆盖已存在的文件。
 
 {{< command >}}
 tdl backup
@@ -23,7 +23,7 @@ tdl backup -d /path/to/custom.tdl
 
 ## 恢复
 
-从备份文件中恢复您的数据。
+从备份文件中恢复您的数据。现有的命名空间数据会被覆盖：tdl 会列出备份中的命名空间，标出将被覆盖的部分并请求确认。备份文件可以完全访问其中的账户，请只恢复您自己的备份。
 
 {{< command >}}
 tdl recover -f /path/to/custom.backup.tdl

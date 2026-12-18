@@ -39,10 +39,11 @@ func newLegacy(opts map[string]any) (*legacy, error) {
 		return nil, errors.Wrap(err, "validate options")
 	}
 
-	db, err := bbolt.Open(o.Path, os.ModePerm, boltOptions)
+	db, err := bbolt.Open(o.Path, privateFileMode, boltOptions)
 	if err != nil {
 		return nil, errors.Wrap(err, "open db")
 	}
+	_ = os.Chmod(o.Path, privateFileMode) // also tighten files created by older versions
 
 	return &legacy{bolt: db}, nil
 }

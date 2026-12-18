@@ -287,3 +287,54 @@ func TestIterContextCancellation(t *testing.T) {
 		}
 	})
 }
+
+func TestIterKeepsFilesInsideDir(t *testing.T) {
+	tests := []struct {
+		name     string
+		template string
+		filename string
+		caption  string
+		wantSkip bool
+		wantPath string
+	}{
+		{name: "file name escapes dir", template: "{{ .FileName }}", filename: "../../escape.txt", wantSkip: true},
+		{name: "absolute file name", template: "{{ .FileName }}", filename: "/tmp/escape.txt", wantSkip: true},
+		{name: "caption escapes dir", template: "{{ .FileCaption }}", filename: "a.txt", caption: "../escape.txt", wantSkip: true},
+		{name: "nested dir from template", template: "{{ .DialogID }}/{{ .FileName }}", filename: "a.txt", wantPath: "1/a.txt"},
+	}
+
+	manager := &peers.Manager{}
+	from := manager.Chat(&tg.Chat{ID: 1})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "a", "b", "downloads")
+
+			msg := &tg.Message{ID: 100, Message: tt.caption}
+			msg.SetMedia(&tg.MessageMediaDocument{
+				Document: &tg.Document{
+					Attributes: []tg.DocumentAttributeClass{
+						&tg.DocumentAttributeFilename{FileName: tt.filename},
+					},
+				},
+			})
+
+			it, err := newIter(nil, manager, [][]*tmessage.Dialog{{{
+				Peer: from.InputPeer(), Messages: []int{msg.ID},
+			}}}, Options{Dir: dir, Template: tt.template}, 0)
+			require.NoError(t, err)
+
+			ok, skip := it.processSingle(context.Background(), msg, from, 0)
+			require.NoError(t, it.Err(), "an unsafe name must skip the file, not stop the download")
+			require.Equal(t, tt.wantSkip, skip)
+			require.Equal(t, !tt.wantSkip, ok)
+			require.NoFileExists(t, filepath.Join(root, "a", "escape.txt"+tempExt))
+			require.NoFileExists(t, filepath.Join(root, "a", "b", "escape.txt"+tempExt))
+			if ok {
+				elem := it.Value().(*iterElem)
+				require.NoError(t, elem.to.Close())
+				require.Equal(t, filepath.Join(dir, tt.wantPath+tempExt), elem.to.Name())
+			}
+		})
+	}
+}

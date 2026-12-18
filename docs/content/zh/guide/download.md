@@ -156,7 +156,7 @@ tdl dl -u https://t.me/tdl/1 -e mp4,flv
 
 {{< command >}}
 tdl dl -u https://t.me/tdl/1 \
---template "{{ .DialogID }}_{{ .MessageID }}_{{ .DownloadDate }}_{{ .FileName }}"
+--template "{{ .DialogID }}_{{ .MessageID }}_{{ .DownloadDate }}_{{ filenamify .FileName }}"
 {{< /command >}}
 
 ## 恢复/重新开始下载
@@ -185,8 +185,17 @@ tdl dl -u https://t.me/tdl/1 --restart
 tdl dl -u https://t.me/tdl/1 --serve
 {{< /command >}}
 
+服务器只监听 `127.0.0.1`，并且只提供您指定的消息。每个链接都以启动时打印的随机密钥开头
+（`http://127.0.0.1:8080/<token>/`）。打开该地址即可查看文件列表；不带密钥的请求返回 `404`。
+
 使用自定义端口：
 
 {{< command >}}
 tdl dl -u https://t.me/tdl/1 --serve --port 8081
+{{< /command >}}
+
+允许其他设备访问（任何能访问该地址并知道链接的人都可以下载文件）：
+
+{{< command >}}
+tdl dl -u https://t.me/tdl/1 --serve --host 0.0.0.0
 {{< /command >}}

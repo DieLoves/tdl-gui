@@ -41,7 +41,7 @@ func (p *progress) OnUpload(elem uploader.Elem, state uploader.ProgressState) {
 
 	t := tracker.(*pw.Tracker)
 	t.UpdateTotal(state.Total)
-	if e.grouped && state.Uploaded >= state.Total {
+	if state.Uploaded >= state.Total {
 		// Setting the full value would finish the tracker before Telegram confirms the send.
 		t.UpdateMessage(p.elemString(e) + " (waiting for Telegram)")
 		return
@@ -56,9 +56,7 @@ func (p *progress) OnDone(elem uploader.Elem, err error) {
 		return
 	}
 	t := tracker.(*pw.Tracker)
-	if e.grouped {
-		t.UpdateMessage(p.elemString(e))
-	}
+	t.UpdateMessage(p.elemString(e))
 
 	if err = multierr.Append(err, e.close()); err != nil {
 		p.fail(t, e, err)
@@ -72,10 +70,8 @@ func (p *progress) OnDone(elem uploader.Elem, err error) {
 		}
 	}
 
-	if e.grouped {
-		t.SetValue(e.file.Size())
-		t.MarkAsDone()
-	}
+	t.SetValue(e.file.Size())
+	t.MarkAsDone()
 }
 
 func (p *progress) fail(t *pw.Tracker, elem *iterElem, err error) {

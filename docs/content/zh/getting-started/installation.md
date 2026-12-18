@@ -61,6 +61,10 @@ curl -sSL https://docs.iyear.me/tdl/install.sh | sudo bash -s -- --version VERSI
 
 ### 更新
 
+{{< hint warning >}}
+本分支已禁用 `tdl update`：它会用上游 iyear/tdl 的发布版本覆盖当前构建。请从源码重新构建以更新。
+{{< /hint >}}
+
 `tdl` 可以自动更新到最新版本(管理员/root权限)
 
 {{< command >}}

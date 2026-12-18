@@ -161,7 +161,7 @@ Please refer to [Template Guide](/guide/template) for more details.
 
 {{< command >}}
 tdl dl -u https://t.me/tdl/1 \
---template "{{ .DialogID }}_{{ .MessageID }}_{{ .DownloadDate }}_{{ .FileName }}"
+--template "{{ .DialogID }}_{{ .MessageID }}_{{ .DownloadDate }}_{{ filenamify .FileName }}"
 {{< /command >}}
 
 ## Resume/Restart
@@ -190,8 +190,19 @@ This is useful when you want to download files with a download manager like `ari
 tdl dl -u https://t.me/tdl/1 --serve
 {{< /command >}}
 
+The server listens on `127.0.0.1` only and serves just the messages you passed. Every link starts
+with a random secret token, printed at startup (`http://127.0.0.1:8080/<token>/`). Open that
+address to see the file list; requests without the token get `404`.
+
 With custom port:
 
 {{< command >}}
 tdl dl -u https://t.me/tdl/1 --serve --port 8081
+{{< /command >}}
+
+Allow access from other devices (anyone who can reach the address and knows the link can download
+the files):
+
+{{< command >}}
+tdl dl -u https://t.me/tdl/1 --serve --host 0.0.0.0
 {{< /command >}}

@@ -154,6 +154,19 @@ func TestGroupedUploadRemoveAfterSend(t *testing.T) {
 	}
 }
 
+func TestUngroupedUploadKeepsFileWhenSendFails(t *testing.T) {
+	files := uploadFiles(t, "a.jpg")
+	writer := &uploadWriter{Writer: pw.NewWriter()}
+	rpc := &uploadRPC{sendErr: errors.New("CHAT_WRITE_FORBIDDEN")}
+
+	require.NoError(t, runUpload(t, files, Options{Remove: true}, rpc, writer))
+
+	require.Len(t, rpc.singles, 1)
+	require.FileExists(t, files[0].File)
+	require.Len(t, writer.trackers, 1)
+	require.True(t, writer.trackers[0].IsErrored())
+}
+
 func TestUploadContinuesAfterSendFailure(t *testing.T) {
 	files := uploadFiles(t, "a.jpg", "b.jpg")
 	rpc := &uploadRPC{}

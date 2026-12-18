@@ -24,7 +24,6 @@ type iterElem struct {
 
 	asPhoto bool
 	remove  bool
-	grouped bool
 }
 
 func (e *iterElem) File() uploader.File {

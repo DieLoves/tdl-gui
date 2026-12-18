@@ -3,6 +3,7 @@ package kv
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/go-faster/errors"
@@ -38,9 +39,10 @@ func newBolt(opts map[string]any) (*bolt, error) {
 		return nil, errors.Wrap(err, "validate options")
 	}
 
-	if err := os.MkdirAll(o.Path, 0o755); err != nil {
+	if err := os.MkdirAll(o.Path, 0o700); err != nil {
 		return nil, errors.Wrap(err, "create dir")
 	}
+	tightenFiles(o.Path)
 
 	return &bolt{
 		path: o.Path,
@@ -79,6 +81,13 @@ func (b *bolt) MigrateTo() (Meta, error) {
 }
 
 func (b *bolt) MigrateFrom(meta Meta) error {
+	// validate everything first, so a bad backup changes nothing
+	for ns := range meta {
+		if err := validNamespace(ns); err != nil {
+			return err
+		}
+	}
+
 	for ns, pairs := range meta {
 		db, err := b.open(ns)
 		if err != nil {
@@ -133,9 +142,35 @@ func (b *bolt) Open(ns string) (storage.Storage, error) {
 	return b.open(ns)
 }
 
-func (b *bolt) open(ns string) (*legacyKV, error) {
+// tightenFiles makes the namespace files in dir private: older versions
+// created them readable by other users. Best effort, errors are ignored.
+func tightenFiles(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			_ = os.Chmod(filepath.Join(dir, e.Name()), privateFileMode)
+		}
+	}
+}
+
+// validNamespace accepts only a plain file name: the bolt driver stores each
+// namespace in a file named after it, and namespaces may come from a backup.
+func validNamespace(ns string) error {
 	if ns == "" {
-		return nil, errors.New("namespace is required")
+		return errors.New("namespace is required")
+	}
+	if ns == "." || ns == ".." || strings.ContainsAny(ns, "/\\\x00") || !filepath.IsLocal(ns) {
+		return errors.Errorf("invalid namespace %q", ns)
+	}
+	return nil
+}
+
+func (b *bolt) open(ns string) (*legacyKV, error) {
+	if err := validNamespace(ns); err != nil {
+		return nil, err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -144,7 +179,8 @@ func (b *bolt) open(ns string) (*legacyKV, error) {
 		return &legacyKV{db: db, ns: []byte(ns)}, nil
 	}
 
-	db, err := bbolt.Open(filepath.Join(b.path, ns), os.ModePerm, boltOptions)
+	path := filepath.Join(b.path, ns)
+	db, err := bbolt.Open(path, privateFileMode, boltOptions)
 	if err != nil {
 		return nil, errors.Wrap(err, "open db")
 	}

@@ -40,7 +40,7 @@ func NewRecover() *cobra.Command {
 		Short:   "Recover your data",
 		GroupID: groupAccount.ID,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return migrate.Recover(cmd.Context(), file)
+			return migrate.Recover(cmd.Context(), file, migrate.AskRecover)
 		},
 	}
 

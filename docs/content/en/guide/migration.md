@@ -9,7 +9,8 @@ Backup or recover your data
 
 ## Backup
 
-Backup all namespace data to a file. Default: `<date>.backup.tdl`.
+Backup all namespace data to a file. Default: `<date>.backup.tdl`. The file contains your sessions, so it is
+readable only by you, and tdl refuses to overwrite an existing file.
 
 {{< command >}}
 tdl backup
@@ -23,7 +24,9 @@ tdl backup -d /path/to/custom.tdl
 
 ## Recover
 
-Recover your data from a tdl backup file. Existing namespace data will be overwritten.
+Recover your data from a tdl backup file. Existing namespace data will be overwritten: tdl lists the
+namespaces in the backup, marks the ones it will overwrite and asks for confirmation. A backup gives
+full access to the accounts in it, so recover only your own backups.
 
 {{< command >}}
 tdl recover -f /path/to/custom.backup.tdl

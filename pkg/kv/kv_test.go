@@ -3,7 +3,9 @@ package kv
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -152,5 +154,135 @@ func TestStorage_MigrateFrom(t *testing.T) {
 				require.Equal(t, value, v)
 			}
 		}
+	})
+}
+
+func TestBoltRejectsUnsafeNamespace(t *testing.T) {
+	for _, ns := range []string{"../escape", "a/b", `a\b`, "..", ".", "a\x00b"} {
+		t.Run(ns, func(t *testing.T) {
+			root := t.TempDir()
+			dir := filepath.Join(root, "data")
+			e, err := New(DriverBolt, map[string]any{"path": dir})
+			require.NoError(t, err)
+			t.Cleanup(func() { assert.NoError(t, e.Close()) })
+
+			_, err = e.Open(ns)
+			require.Error(t, err)
+
+			err = e.MigrateFrom(Meta{"good": {"k": []byte("v")}, ns: {"k": []byte("v")}})
+			require.Error(t, err)
+
+			require.NoFileExists(t, filepath.Join(root, "escape"))
+			namespaces, err := e.Namespaces()
+			require.NoError(t, err)
+			require.Empty(t, namespaces, "nothing may be written when the backup has an unsafe namespace")
+		})
+	}
+}
+
+func requirePrivate(t *testing.T, path string) {
+	t.Helper()
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	require.Zero(t, info.Mode().Perm()&0o077, "%s is accessible by other users: %v", path, info.Mode().Perm())
+}
+
+func TestStorageFilesArePrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix permissions")
+	}
+
+	t.Run("bolt", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "data")
+		e, err := New(DriverBolt, map[string]any{"path": dir})
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, e.Close()) })
+		_, err = e.Open("default")
+		require.NoError(t, err)
+
+		requirePrivate(t, filepath.Join(dir, "default"))
+
+		fresh := filepath.Join(t.TempDir(), "fresh")
+		e2, err := New(DriverBolt, map[string]any{"path": fresh})
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, e2.Close()) })
+		requirePrivate(t, fresh)
+	})
+
+	t.Run("bolt existing file", func(t *testing.T) {
+		dir := t.TempDir()
+		e, err := New(DriverBolt, map[string]any{"path": dir})
+		require.NoError(t, err)
+		_, err = e.Open("default")
+		require.NoError(t, err)
+		require.NoError(t, e.Close())
+		require.NoError(t, os.Chmod(filepath.Join(dir, "default"), 0o644))
+
+		e, err = New(DriverBolt, map[string]any{"path": dir})
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, e.Close()) })
+		_, err = e.Open("default")
+		require.NoError(t, err)
+		requirePrivate(t, filepath.Join(dir, "default"))
+	})
+
+	t.Run("bolt other namespaces", func(t *testing.T) {
+		dir := t.TempDir()
+		e, err := New(DriverBolt, map[string]any{"path": dir})
+		require.NoError(t, err)
+		for _, ns := range []string{"default", "other"} {
+			_, err = e.Open(ns)
+			require.NoError(t, err)
+			require.NoError(t, os.Chmod(filepath.Join(dir, ns), 0o644))
+		}
+		require.NoError(t, e.Close())
+
+		e, err = New(DriverBolt, map[string]any{"path": dir})
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, e.Close()) })
+		_, err = e.Open("default")
+		require.NoError(t, err)
+		requirePrivate(t, filepath.Join(dir, "other"))
+	})
+
+	t.Run("legacy", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "data.kv")
+		require.NoError(t, os.WriteFile(path, nil, 0o644))
+		e, err := New(DriverLegacy, map[string]any{"path": path})
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, e.Close()) })
+		requirePrivate(t, path)
+	})
+
+	t.Run("file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "sub", "data.json")
+		e, err := New(DriverFile, map[string]any{"path": path})
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, e.Close()) })
+		requirePrivate(t, path)
+		requirePrivate(t, filepath.Dir(path))
+
+		require.NoError(t, os.Chmod(path, 0o644))
+		e2, err := New(DriverFile, map[string]any{"path": path})
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, e2.Close()) })
+		requirePrivate(t, path)
+	})
+}
+
+func TestStorage_MigrateFromKeepsOtherNamespaces(t *testing.T) {
+	forEachStorage(t, func(e Storage, t *testing.T) {
+		work, err := e.Open("work")
+		require.NoError(t, err)
+		require.NoError(t, work.Set(context.TODO(), "session", []byte("work")))
+
+		require.NoError(t, e.MigrateFrom(Meta{"personal": {"session": []byte("personal")}}))
+
+		got, err := e.MigrateTo()
+		require.NoError(t, err)
+		require.Equal(t, Meta{
+			"work":     {"session": []byte("work")},
+			"personal": {"session": []byte("personal")},
+		}, got)
 	})
 }

@@ -42,14 +42,17 @@ Template syntax is based on [Go's text/template](https://golang.org/pkg/text/tem
 
 ### Examples:
 
+`.FileName` and `.FileCaption` are set by the sender. Wrap them in `filenamify` (or `replace` the
+path separators): a file whose generated name would leave the download directory is skipped.
+
 ```gotemplate
 {{ .DialogID }}_{{ .MessageID }}_{{ replace .FileCaption `/` `_` `\` `_` `:` `_` }}
 
-{{ .FileName }}_{{ formatDate .DownloadDate }}_{{ .FileSize }}
+{{ filenamify .FileName }}_{{ formatDate .DownloadDate }}_{{ .FileSize }}
 
-{{ .FileName }}_{{ formatDate .DownloadDate "2006-01-02-15-04-05"}}_{{ .FileSize }}
+{{ filenamify .FileName }}_{{ formatDate .DownloadDate "2006-01-02-15-04-05"}}_{{ .FileSize }}
 
-{{ lower (replace .FileName ` ` `_`) }}
+{{ lower (replace (filenamify .FileName) ` ` `_`) }}
 
 {{ formatDate (now) }}
 ```

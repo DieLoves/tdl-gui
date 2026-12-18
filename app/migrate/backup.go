@@ -19,7 +19,16 @@ func Backup(ctx context.Context, dst string) (rerr error) {
 		return errors.Wrap(err, "read metadata")
 	}
 
-	f, err := os.Create(dst)
+	metaB, err := json.Marshal(meta)
+	if err != nil {
+		return errors.Wrap(err, "marshal metadata")
+	}
+	if int64(len(metaB)) > maxBackupSize {
+		return errBackupTooLarge(maxBackupSize)
+	}
+
+	// the backup holds sessions: private, and never written over an existing file
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return errors.Wrap(err, "create file")
 	}
@@ -30,11 +39,6 @@ func Backup(ctx context.Context, dst string) (rerr error) {
 		return errors.Wrap(err, "create zstd encoder")
 	}
 	defer multierr.AppendInvoke(&rerr, multierr.Close(enc))
-
-	metaB, err := json.Marshal(meta)
-	if err != nil {
-		return errors.Wrap(err, "marshal metadata")
-	}
 
 	if _, err = enc.Write(metaB); err != nil {
 		return errors.Wrap(err, "write metadata")
