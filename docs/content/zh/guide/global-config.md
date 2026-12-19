@@ -43,6 +43,9 @@ tdl --proxy https://localhost:8081
 tdl --proxy "https://localhost:8081?insecure=true"
 {{< /command >}}
 
+如果代理证书由你自己的 CA 签发，建议信任该 CA，而不是使用 `insecure=true`：将其加入系统信任库，
+或在 Linux 上通过 `SSL_CERT_FILE` 指定该证书。
+
 无效的 `--proxy` 值会直接报错，tdl 不会回退为直连。
 
 ## `--storage`

@@ -16,7 +16,6 @@ import (
 	"github.com/spf13/viper"
 	"go.uber.org/multierr"
 	"go.uber.org/zap"
-	"golang.org/x/net/proxy"
 
 	"github.com/iyear/tdl/core/logctx"
 	"github.com/iyear/tdl/core/storage"
@@ -85,6 +84,13 @@ func New() *cobra.Command {
 					zap.String("namespace", ns))
 			}
 
+			// before opening storage: PersistentPostRunE, which closes it, does not run on error
+			client, err := newExtensionClient(viper.GetString(consts.FlagProxy))
+			if err != nil {
+				return err
+			}
+			em.SetClient(client)
+
 			// v0.14.0: default storage changed from legacy to bolt, so we need to auto migrate to keep compatibility
 			if !cmd.Flags().Lookup(consts.FlagStorage).Changed && !fsutil.PathExists(defaultBoltPath) {
 				if err := migrateLegacyToBolt(); err != nil {
@@ -98,12 +104,6 @@ func New() *cobra.Command {
 			}
 
 			cmd.SetContext(kv.With(cmd.Context(), stg))
-
-			client, err := newExtensionClient(viper.GetString(consts.FlagProxy))
-			if err != nil {
-				return err
-			}
-			em.SetClient(client)
 
 			return nil
 		},
@@ -264,13 +264,9 @@ func migrateLegacyToBolt() (rerr error) {
 
 // newExtensionClient returns the HTTP client the extension manager uses for GitHub.
 func newExtensionClient(proxyURL string) (*http.Client, error) {
-	var dialer proxy.ContextDialer = proxy.Direct
-	if proxyURL != "" {
-		t, err := netutil.NewProxy(proxyURL)
-		if err != nil {
-			return nil, errors.Wrap(err, "proxy")
-		}
-		dialer = t
+	dialer, err := netutil.NewDialer(proxyURL)
+	if err != nil {
+		return nil, err
 	}
 	return &http.Client{Transport: &http.Transport{
 		DialContext: dialer.DialContext,

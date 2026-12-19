@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/net/proxy"
 )
 
 func startEcho(t *testing.T) string {
@@ -53,12 +55,14 @@ func connectHandler(t *testing.T) http.Handler {
 			t.Error("response writer is not a hijacker")
 			return
 		}
-		w.WriteHeader(http.StatusOK)
 		src, buf, err := hj.Hijack()
 		if err != nil {
 			_ = dst.Close()
 			return
 		}
+		// write the reply by hand, like real proxies: WriteHeader before Hijack adds
+		// "Transfer-Encoding: chunked" on Go 1.25, and the client then waits for a body
+		_, _ = buf.WriteString("HTTP/1.1 200 Connection established\r\n\r\n")
 		_ = buf.Flush()
 		go func() {
 			defer dst.Close()
@@ -180,15 +184,100 @@ func TestNewProxyRejectsBadInsecureOption(t *testing.T) {
 
 func TestNewProxyErrorHidesCredentials(t *testing.T) {
 	for _, u := range []string{
-		"http://user:secretpw@127.0.0.1:8080/%zz",
-		"ftp://user:secretpw@127.0.0.1:21",
+		"http://secretuser:secretpw@127.0.0.1:8080/%zz",
+		"ftp://secretuser:secretpw@127.0.0.1:21",
+		"socks5://secretuser:secretpw",
+		"secretuser:secretpw@127.0.0.1:1080",
 	} {
 		_, err := NewProxy(u)
 		if err == nil {
 			t.Fatalf("NewProxy(%q): want error", u)
 		}
-		if strings.Contains(err.Error(), "secretpw") {
-			t.Errorf("NewProxy(%q) error leaks password: %v", u, err)
+		if strings.Contains(err.Error(), "secret") {
+			t.Errorf("NewProxy(%q) error leaks credentials: %v", u, err)
 		}
+	}
+}
+
+func TestHTTPSProxyCertificateErrorHasHintAndNoPassword(t *testing.T) {
+	srv := startTLSProxy(t)
+	echo := startEcho(t)
+
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword("alice", "secretpw")
+
+	err = dialEcho(t, u.String(), echo)
+	if err == nil {
+		t.Fatal("want certificate error")
+	}
+	if !IsCertificateError(err) {
+		t.Errorf("IsCertificateError(%v) = false", err)
+	}
+	if !strings.Contains(err.Error(), "insecure=true") {
+		t.Errorf("certificate error has no hint: %v", err)
+	}
+	if strings.Contains(err.Error(), "secretpw") {
+		t.Errorf("certificate error leaks password: %v", err)
+	}
+}
+
+func TestIsCertificateError(t *testing.T) {
+	if IsCertificateError(errors.New("connection refused")) {
+		t.Error("plain error reported as certificate error")
+	}
+	if IsCertificateError(nil) {
+		t.Error("nil reported as certificate error")
+	}
+}
+
+func TestHTTPSProxySendsAuthAndOnlyTarget(t *testing.T) {
+	type seen struct{ auth, uri string }
+	got := make(chan seen, 1)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case got <- seen{r.Header.Get("Proxy-Authorization"), r.RequestURI}:
+		default:
+		}
+		connectHandler(t).ServeHTTP(w, r)
+	}))
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	echo := startEcho(t)
+
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword("alice", "pw")
+	u.RawQuery = "insecure=true"
+
+	if err := dialEcho(t, u.String(), echo); err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	s := <-got
+	if want := "Basic YWxpY2U6cHc="; s.auth != want {
+		t.Errorf("Proxy-Authorization = %q, want %q", s.auth, want)
+	}
+	if s.uri != echo {
+		t.Errorf("CONNECT request URI = %q, want %q", s.uri, echo)
+	}
+}
+
+func TestNewDialer(t *testing.T) {
+	d, err := NewDialer("")
+	if err != nil {
+		t.Fatalf("NewDialer(\"\"): %v", err)
+	}
+	if d != proxy.Direct {
+		t.Errorf("NewDialer(\"\") = %T, want proxy.Direct", d)
+	}
+	if _, err := NewDialer("ftp://127.0.0.1:21"); err == nil {
+		t.Error("NewDialer with unsupported scheme: want error")
+	}
+	if d, err := NewDialer("socks5://127.0.0.1:1080"); err != nil || d == nil {
+		t.Errorf("NewDialer(socks5) = %v, %v", d, err)
 	}
 }

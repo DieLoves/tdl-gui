@@ -3,6 +3,7 @@ package tclient
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/cenkalti/backoff/v4"
@@ -13,7 +14,6 @@ import (
 	"github.com/gotd/td/exchange"
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/dcs"
-	"golang.org/x/net/proxy"
 
 	"github.com/iyear/tdl/core/logctx"
 	"github.com/iyear/tdl/core/middlewares/recovery"
@@ -54,14 +54,11 @@ func New(ctx context.Context, o Options) (*telegram.Client, error) {
 	}
 
 	// process proxy
-	var dialer dcs.DialFunc = proxy.Direct.DialContext
-	if p := o.Proxy; p != "" {
-		d, err := netutil.NewProxy(p)
-		if err != nil {
-			return nil, errors.Wrap(err, "get dialer")
-		}
-		dialer = d.DialContext
+	d, err := netutil.NewDialer(o.Proxy)
+	if err != nil {
+		return nil, errors.Wrap(err, "get dialer")
 	}
+	dialer := warnCertificateErrors(d.DialContext, os.Stderr)
 
 	opts := telegram.Options{
 		Resolver: dcs.Plain(dcs.PlainOptions{
