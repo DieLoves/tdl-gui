@@ -55,12 +55,14 @@ func connectHandler(t *testing.T) http.Handler {
 			t.Error("response writer is not a hijacker")
 			return
 		}
-		w.WriteHeader(http.StatusOK)
 		src, buf, err := hj.Hijack()
 		if err != nil {
 			_ = dst.Close()
 			return
 		}
+		// write the reply by hand, like real proxies: WriteHeader before Hijack adds
+		// "Transfer-Encoding: chunked" on Go 1.25, and the client then waits for a body
+		_, _ = buf.WriteString("HTTP/1.1 200 Connection established\r\n\r\n")
 		_ = buf.Flush()
 		go func() {
 			defer dst.Close()
